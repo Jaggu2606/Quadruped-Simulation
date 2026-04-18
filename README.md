@@ -1,66 +1,104 @@
-<div style="display: flex; justify-content: space-around;">
-  <img src="./gifs/aliengo_trot.gif" alt="Trot" width="30%">
-  <img src="./gifs/hyqreal_pace.gif" alt="Pace" width="30%">
-  <img src="./gifs/go2_bound.gif" alt="Bound" width="30%">
-</div>
+# Quadruped-PyMPC — Convex MPC Extension
 
+This repository is a fork of [iit-DLSLab/Quadruped-PyMPC](https://github.com/iit-DLSLab/Quadruped-PyMPC).
 
-## Overview
-This repo contains a model predictive controller based on the **single rigid body model** and written in **Python**. It comes in two flavours: gradient-based via [acados](https://github.com/acados/acados) or sampling-based via [jax](https://github.com/google/jax). The controller is tested on real robots and is compatible with [Mujoco](https://mujoco.org/). 
+## What I did
 
+Implemented a **Convex MPC controller** for quadruped locomotion on top of the existing Acados NMPC framework, as part of the Clemson DyCo-AI lab intro project.
 
-Features gradient-based mpc:
-- less than 5ms computation on an intel i7-13700H cpu 
-- optional integrators for model mismatch
-- optional smoothing for the ground reaction forces 
-- optional foothold optimization
-- optional [real-time iteration](http://cse.lab.imtlucca.it/~bemporad/publications/papers/ijc_rtiltv.pdf) or [advanced-step real-time iteration](https://arxiv.org/pdf/2403.07101.pdf)
-- optional zero moment point/center of mass constraints
-- optional lyapunov-based criteria
+The controller is based on the **Single Rigid Body Dynamics (SRBD)** convex MPC formulation from:
 
+> Di Carlo et al., *"Dynamic Locomotion in the MIT Cheetah 3 Through Convex Model-Predictive Control"*, IROS 2018.
 
-Features sampling-based mpc:
-- 10000 parallel rollouts in less than 2ms on an nvidia 4050 mobile gpu!
-- optional step frequency adaptation for enhancing robustness
-- implements different strategies: [random sampling](https://arxiv.org/pdf/2212.00541.pdf), [mppi](https://sites.gatech.edu/acds/mppi/), or [cemppi](https://arxiv.org/pdf/2203.16633.pdf) 
-- different control parametrizations: zero-order, linear splines or cubic splines (see [mujoco-mpc](https://arxiv.org/pdf/2212.00541.pdf))
+### Key contributions
 
-Real-world deployment via:
-- [muse](https://github.com/iit-DLSLab/muse/tree/unitree_sdk) for state estimation
-- [unitree-ros2-dls](https://github.com/iit-DLSLab/unitree-ros2-dls) for unitree robot communication
+- **`quadruped_pympc/controllers/gradient/convex_mpc/convex_mpc.py`** — Full OSQP-based Convex MPC implementation
+  - 13-state SRBD model: position, linear velocity, Euler angles, angular velocity, gravity
+  - 12-input GRF (ground-reaction forces) at FL/FR/RL/RR feet
+  - Linearised friction cone constraints
+  - Swing feet zeroed via variable bounds (fixed QP structure across timesteps)
+  - Terminal cost via discrete-time algebraic Riccati equation (DARE)
+- **`quadruped_pympc/config.py`** — Added `convex_mpc` as a selectable controller type
+- **`quadruped_pympc/interfaces/srbd_controller_interface.py`** — Wired `ConvexMPC` into the controller dispatch
+- **`simulation/validate_convex_mpc.py`** — Headless validation script (trot + walk gaits, plots GRF and body tracking)
 
-## Installation and Run
+### Verification
 
-See [here](https://github.com/iit-DLSLab/Quadruped-PyMPC/blob/main/README_install.md).
+Gravity balance in full stance: **241.7 N ≈ mg** for Go1 (12.019 kg × 9.81 m/s²) ✓
 
+---
 
-## Citing this work
+## Setup
 
-If you find the work useful, please consider citing one of our works: 
+### 1. Install dependencies
 
-#### [On the Benefits of GPU Sample-Based Stochastic Predictive Controllers for Legged Locomotion (IROS-2024)](https://arxiv.org/abs/2403.11383):
-```
-@INPROCEEDINGS{turrisi2024sampling,
-  author={Turrisi, Giulio and Modugno, Valerio and Amatucci, Lorenzo and Kanoulas, Dimitrios and Semini, Claudio},
-  booktitle={2024 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 
-  title={On the Benefits of GPU Sample-Based Stochastic Predictive Controllers for Legged Locomotion}, 
-  year={2024},
-  pages={13757-13764},
-  doi={10.1109/IROS58592.2024.10801698}}
-```
-#### [Adaptive Non-Linear Centroidal MPC With Stability Guarantees for Robust Locomotion of Legged Robots (RAL-2025)](https://arxiv.org/abs/2409.01144):
-```
-@ARTICLE{elobaid2025adaptivestablempc,
-  author={Elobaid, Mohamed and Turrisi, Giulio and Rapetti, Lorenzo and Romualdi, Giulio and Dafarra, Stefano and Kawakami, Tomohiro and Chaki, Tomohiro and Yoshiike, Takahide and Semini, Claudio and Pucci, Daniele},
-  journal={IEEE Robotics and Automation Letters}, 
-  title={Adaptive Non-Linear Centroidal MPC With Stability Guarantees for Robust Locomotion of Legged Robots}, 
-  year={2025},
-  volume={10},
-  number={3},
-  pages={2806-2813},
-  doi={10.1109/LRA.2025.3536296}}
+```bash
+conda env create -f installation/mamba_environment.yml
+conda activate quadruped_pympc_env
+git submodule update --init --recursive
+pip install osqp
+pip install -e .
 ```
 
-## Maintainer
+### 2. Set the robot and controller in `quadruped_pympc/config.py`
 
-This repository is maintained by [Giulio Turrisi](https://github.com/giulioturrisi) and [Daniel Ordonez](https://github.com/Danfoa).
+```python
+robot = 'go1'                          # target robot
+mpc_params['type'] = 'convex_mpc'     # use the Convex MPC controller
+```
+
+---
+
+## Commands
+
+### Run the MuJoCo simulation
+
+```bash
+conda activate quadruped_pympc_env
+python3 simulation/simulation.py
+```
+
+Keyboard controls during simulation:
+- `Arrow Up / Down` — forward / backward velocity
+- `Arrow Left / Right` — yaw velocity
+- `Ctrl` — zero all velocities
+- Mouse drag — apply external disturbance
+
+### Run the Convex MPC validation script (headless)
+
+Runs trot and walk gaits, saves GRF and body-tracking plots to `simulation/results/`.
+
+```bash
+conda activate quadruped_pympc_env
+python simulation/validate_convex_mpc.py
+```
+
+### Switch back to the original Acados NMPC
+
+In `quadruped_pympc/config.py`, change:
+
+```python
+mpc_params['type'] = 'nominal'        # or 'collaborative', 'sampling', etc.
+```
+
+---
+
+## Docker (alternative)
+
+```bash
+docker compose build
+docker compose up -d
+docker compose exec pympc bash
+python3 simulation/simulation.py
+```
+
+---
+
+## Dependencies added
+
+| Package | Purpose |
+|---------|---------|
+| `osqp` | QP solver for the Convex MPC |
+| `scipy` | DARE (terminal cost), sparse matrix tools |
+
+Install: `pip install osqp scipy`
