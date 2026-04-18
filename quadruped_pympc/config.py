@@ -76,7 +76,8 @@ mpc_params = {
     # 'collaborative' optimized directly the GRF and has a passive arm model inside
     # 'lyapunov' optimized directly the GRF and has a Lyapunov-based stability constraint
     # 'kinodynamic' sbrd with joints - experimental
-    'type':                                    'nominal',
+    # 'convex_mpc' MIT-style convex QP on single rigid body dynamics (OSQP solver)
+    'type':                                    'convex_mpc',  # 'nominal', 'input_rates', 'sampling', 'collaborative', 'lyapunov', 'kinodynamic', 'convex_mpc'
 
     # print the mpc info
     'verbose':                                 False,

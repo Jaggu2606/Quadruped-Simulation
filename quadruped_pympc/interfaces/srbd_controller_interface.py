@@ -74,6 +74,11 @@ class SRBDControllerInterface:
 
                 self.batched_controller = Acados_NMPC_GaitAdaptive()
 
+        elif self.type == "convex_mpc":
+            from quadruped_pympc.controllers.gradient.convex_mpc.convex_mpc import ConvexMPC
+
+            self.controller = ConvexMPC()
+
         elif self.type == "sampling":
             if self.optimize_step_freq:
                 from quadruped_pympc.controllers.sampling.centroidal_nmpc_jax_gait_adaptive import Sampling_MPC
